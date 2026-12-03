@@ -3,5 +3,4 @@ export type Signals = {
   clicks: number; keys: number; dwell: number;
   touch: boolean; webdriver: boolean; plugins: number; langs: number;
 };
-export type Site = { key: string; secretHash: string; origins: string[] };
 export type PassToken = { kind: "pass"; site: string; jti: string };

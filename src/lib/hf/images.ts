@@ -11,7 +11,8 @@ export function makeImageChallenge(site: string) {
   const target = CATS[randomInt(CATS.length)];
   const others = CATS.filter((c) => c !== target);
   const correct = new Set<number>();
-  while (correct.size < randomInt(3, 5)) correct.add(randomInt(9));
+  const n = randomInt(3, 5);
+  while (correct.size < n) correct.add(randomInt(9));
   const tiles = Array.from({ length: 9 }, (_, i) => (correct.has(i) ? target.e : others[randomInt(others.length)].e));
   const ticket = seal({ site, correct: [...correct].sort(), jti: randomUUID() }, 120);
   return { prompt: `Selecione todas as imagens com ${target.n}`, tiles, ticket };

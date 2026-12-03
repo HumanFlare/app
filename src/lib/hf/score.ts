@@ -3,6 +3,14 @@ import type { Signals } from "./types";
 const mean = (a: number[]) => a.reduce((s, v) => s + v, 0) / (a.length || 1);
 const std = (a: number[]) => { const m = mean(a); return Math.sqrt(mean(a.map((v) => (v - m) ** 2))); };
 
+/** Rejeita formatos inesperados antes de qualquer cálculo. */
+export function sane(s: unknown): s is Signals {
+  const x = s as Signals;
+  return !!x && Array.isArray(x.moves) && x.moves.length <= 700 &&
+    x.moves.every((p) => Array.isArray(p) && p.length === 3 && p.every((n) => Number.isFinite(n))) &&
+    Number.isFinite(x.dwell) && typeof x.touch === "boolean" && typeof x.webdriver === "boolean";
+}
+
 /** 0 = parece humano, 1 = parece robô. A decisão é sempre do servidor. */
 export function riskScore(s: Signals): number {
   let r = 0;
@@ -21,7 +29,7 @@ export function riskScore(s: Signals): number {
       }
       if (std(sp) / (mean(sp) || 1) < 0.15) r += 0.3; // velocidade robótica constante
       if (ang.size <= 2) r += 0.3; // linha reta perfeita
-      if (s.moves.some((p, i) => i && p[2] <= s.moves[i - 1][2])) r += 0.2; // tempo forjado
+      if (m.some((p, i) => i > 0 && p[2] <= m[i - 1][2])) r += 0.2; // tempo forjado
     }
   }
   return Math.min(1, r);

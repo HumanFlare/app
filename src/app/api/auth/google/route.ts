@@ -1,20 +1,19 @@
 import { NextResponse } from "next/server";
 import { randomBytes } from "crypto";
-import { open } from "@/lib/hf/crypto";
-import type { PassToken } from "@/lib/hf/types";
+import { humanOk } from "@/lib/hf/auth";
+import { isProd } from "@/lib/hf/env";
 
-/** Login só começa depois de passar pelo Humanflare: /api/auth/google?hf=<token> */
+/** O login com Google só existe quando as chaves estão no .env e a pessoa passou pelo Humanflare. */
 export async function GET(req: Request) {
-  const hf = new URL(req.url).searchParams.get("hf");
-  const t = hf ? open<PassToken>(hf) : null;
-  if (!t || t.kind !== "pass") return NextResponse.json({ error: "verificação necessária" }, { status: 403 });
+  if (!process.env.GOOGLE_CLIENT_ID || !process.env.GOOGLE_CLIENT_SECRET) return NextResponse.json({ error: "Google não configurado" }, { status: 404 });
+  if (!humanOk(new URL(req.url).searchParams.get("hf"))) return NextResponse.json({ error: "verificação necessária" }, { status: 403 });
   const state = randomBytes(16).toString("hex");
   const u = new URL("https://accounts.google.com/o/oauth2/v2/auth");
   u.search = new URLSearchParams({
-    client_id: process.env.GOOGLE_CLIENT_ID ?? "", redirect_uri: process.env.GOOGLE_REDIRECT_URI ?? "",
+    client_id: process.env.GOOGLE_CLIENT_ID, redirect_uri: process.env.GOOGLE_REDIRECT_URI ?? "",
     response_type: "code", scope: "openid email profile", state,
   }).toString();
   const res = NextResponse.redirect(u);
-  res.cookies.set("hf_state", state, { httpOnly: true, secure: true, sameSite: "lax", maxAge: 600, path: "/" });
+  res.cookies.set("hf_state", state, { httpOnly: true, secure: isProd, sameSite: "lax", maxAge: 600, path: "/" });
   return res;
 }

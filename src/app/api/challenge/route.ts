@@ -1,23 +1,29 @@
 import { NextResponse } from "next/server";
 import { randomUUID } from "crypto";
 import { seal } from "@/lib/hf/crypto";
-import { riskScore, decide } from "@/lib/hf/score";
-import { getSite, originOk } from "@/lib/hf/sites";
+import { decide, riskScore, sane } from "@/lib/hf/score";
+import { getSite, originOk, track } from "@/lib/hf/sites";
 import { ip, rateLimit } from "@/lib/hf/guard";
 import { makeImageChallenge } from "@/lib/hf/images";
-import type { Signals } from "@/lib/hf/types";
+
+const out = (status: string, extra: object = {}, code = 200) => NextResponse.json({ status, ...extra }, { status: code });
 
 export async function POST(req: Request) {
-  if (!rateLimit(`c:${ip(req)}`)) return NextResponse.json({ status: "block" }, { status: 429 });
-  const body = (await req.json().catch(() => null)) as { siteKey?: string; signals?: Signals } | null;
-  const site = getSite(body?.siteKey);
-  if (!body?.signals || !site) return NextResponse.json({ status: "block" }, { status: 400 });
-  const o = req.headers.get("origin");
-  const self = new URL(req.url).origin;
-  if (o !== self && !originOk(site, o)) return NextResponse.json({ status: "block" }, { status: 403 });
+  try {
+    if (!rateLimit(`c:${ip(req)}`)) return out("block", { error: "rate_limit" }, 429);
+    const body = (await req.json().catch(() => null)) as { siteKey?: string; signals?: unknown } | null;
+    const site = await getSite(body?.siteKey);
+    if (!site || !sane(body?.signals)) return out("block", { error: "invalid_request" }, 400);
+    const o = req.headers.get("origin");
+    if (o && o !== new URL(req.url).origin && !originOk(site, o)) return out("block", { error: "origin" }, 403);
 
-  const verdict = decide(riskScore(body.signals));
-  if (verdict === "block") return NextResponse.json({ status: "block" });
-  if (verdict === "image") return NextResponse.json({ status: "image", challenge: makeImageChallenge(site.key) });
-  return NextResponse.json({ status: "pass", token: seal({ kind: "pass", site: site.key, jti: randomUUID() }, 120) });
+    const verdict = decide(riskScore(body!.signals as never));
+    await track(site.key, verdict);
+    if (verdict === "block") return out("block");
+    if (verdict === "image") return out("image", { challenge: makeImageChallenge(site.key) });
+    return out("pass", { token: seal({ kind: "pass", site: site.key, jti: randomUUID() }, 120) });
+  } catch (e) {
+    console.error("[humanflare] /api/challenge", e);
+    return out("block", { error: "server" }, 500);
+  }
 }

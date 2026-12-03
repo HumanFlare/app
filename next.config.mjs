@@ -2,7 +2,7 @@
 export default {
   poweredByHeader: false,
   productionBrowserSourceMaps: false,
-  compiler: { removeConsole: true },
+  compiler: { removeConsole: { exclude: ["error"] } },
   async headers() {
     return [{ source: "/:path*", headers: [
       { key: "X-Content-Type-Options", value: "nosniff" },
