@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useState } from "react";
 
-export function CountUp({ to, ms = 900 }: { to: number; ms?: number }) {
+export function CountUp({ to, ms = 900, suffix = "" }: { to: number; ms?: number; suffix?: string }) {
   const [v, setV] = useState(0);
   useEffect(() => {
     let raf = 0; const t0 = performance.now();
@@ -9,7 +9,7 @@ export function CountUp({ to, ms = 900 }: { to: number; ms?: number }) {
     raf = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(raf);
   }, [to, ms]);
-  return <>{v.toLocaleString("pt-BR")}</>;
+  return <>{v.toLocaleString("pt-BR")}{suffix}</>;
 }
 
 type D = { day: string; pass: number; image: number; block: number };
@@ -39,4 +39,10 @@ export function Donut({ parts }: { parts: { v: number; c: string }[] }) {
         return <circle key={i} cx="50" cy="50" r="38" pathLength={100} stroke={p.c} strokeDasharray={`${Math.max(0, pct - 0.6)} ${100 - Math.max(0, pct - 0.6)}`} strokeDashoffset={o} className="donut-arc" />; })}
     </svg>
   );
+}
+
+export function Spark({ values }: { values: number[] }) {
+  const max = Math.max(1, ...values), W = 80, H = 24;
+  const d = values.map((v, i) => `${i ? "L" : "M"}${(i * W) / Math.max(1, values.length - 1)} ${(H - 2 - (v / max) * (H - 4)).toFixed(1)}`).join(" ");
+  return (<svg viewBox={`0 0 ${W} ${H}`} className="spark" aria-hidden><path d={d} pathLength={1} /></svg>);
 }

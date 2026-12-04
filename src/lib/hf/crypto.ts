@@ -49,3 +49,6 @@ export async function checkPw(pw: string, stored: string): Promise<boolean> {
   if (!s || !h) return false;
   return timingSafeEqual(await sc(pw, Buffer.from(s, "base64url")), Buffer.from(h, "base64url"));
 }
+
+/** Chave opaca para o banco: HMAC irreversível. O banco nunca vê o nome real da chave. */
+export const opaque = (v: string): string => createHmac("sha256", derive("kv-key")).update(v).digest("hex");

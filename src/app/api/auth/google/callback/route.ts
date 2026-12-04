@@ -18,6 +18,7 @@ export async function GET(req: Request) {
     if (!u.email || u.email_verified === false) return NextResponse.redirect(new URL("/auth?erro=google", req.url));
     const email = String(u.email).toLowerCase();
     const a = (await findAcct(email)) ?? (await createAcct(email));
+    if (a.role === "ping") return NextResponse.redirect(new URL("/auth?erro=google", req.url));
     const res = NextResponse.redirect(new URL("/dashboard", req.url));
     res.cookies.set(sessionCookie(a.id));
     res.cookies.set({ name: "hf_state", value: "", maxAge: 0, path: "/" });

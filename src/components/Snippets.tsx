@@ -51,6 +51,18 @@ bool humanflare_verify(const std::string& token) {
   curl_slist_free_all(h); curl_easy_cleanup(c);
   return ok;
 }`,
+  "Login hospedado": `// O Humanflare faz o login para você (e-mail e senha, e Google se você configurar).
+// 1. Envie a pessoa para a página hospedada:
+${base}/login/${key}
+
+// 2. Ela volta para o seu endereço de retorno com ?code=... Troque o code no backend:
+const r = await fetch("${base}/api/login/exchange", {
+  method: "POST",
+  headers: { "content-type": "application/json" },
+  body: JSON.stringify({ siteKey: "${key}", secret: process.env.HUMANFLARE_SECRET_KEY, code: req.query.code }),
+});
+const { ok, user } = await r.json(); // user.id é um hash estável por site; user.email
+if (!ok) return res.status(401).end();`,
 });
 
 export default function Snippets({ siteKey, base }: { siteKey: string; base: string }) {

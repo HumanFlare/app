@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { randomBytes } from "crypto";
-import { sha256 } from "@/lib/hf/crypto";
+import { sha256, vault } from "@/lib/hf/crypto";
 import { getSession } from "@/lib/hf/auth";
 import { kv } from "@/lib/hf/store";
 import { cleanPreset, DEFAULT_PRESET } from "@/lib/hf/preset";
@@ -20,7 +20,7 @@ export async function POST(req: Request) {
   try {
     const s = getSession(req);
     if (!s) return fail("Sessão expirada.", 401);
-    const b = (await req.json().catch(() => null)) as { op?: string; key?: string; name?: string; origin?: string; preset?: object } | null;
+    const b = (await req.json().catch(() => null)) as { op?: string; key?: string; name?: string; origin?: string; preset?: object; level?: string; on?: boolean; redirect?: string; gid?: string; gsecret?: string } | null;
     if (!b) return fail("Requisição inválida.");
     const listKey = `user:${s.uid}:sites`;
     const list = (await kv.get<string[]>(listKey)) ?? [];
@@ -42,6 +42,25 @@ export async function POST(req: Request) {
     if (!site || site.uid !== s.uid) return fail("Site não encontrado.", 404);
 
     if (b.op === "preset") { site.preset = cleanPreset(b.preset as never); await kv.set(`site:${key}`, site); return NextResponse.json({ ok: true, preset: site.preset }); }
+    if (b.op === "level") {
+      if (b.level !== "relaxed" && b.level !== "balanced" && b.level !== "strict") return fail("Nível inválido.");
+      site.level = b.level; await kv.set(`site:${key}`, site);
+      return NextResponse.json({ ok: true });
+    }
+    if (b.op === "login") {
+      const raw = String(b.redirect ?? "").trim(), ro = raw ? origin(raw) : null;
+      if (b.on && (!ro || !site.origins.includes(ro))) return fail("O endereço de retorno deve ser de um domínio autorizado deste site.");
+      const lg = site.login ?? { on: false, redirect: "" };
+      lg.on = !!b.on; lg.redirect = ro ? new URL(raw.includes("://") ? raw : `https://${raw}`).toString() : "";
+      if (typeof b.gid === "string") {
+        const gid = b.gid.trim().slice(0, 200);
+        if (!gid) { delete lg.gid; delete lg.gsec; }
+        else { lg.gid = gid; if (typeof b.gsecret === "string" && b.gsecret.trim()) lg.gsec = vault({ s: b.gsecret.trim().slice(0, 200) }); } // secret só cifrada
+      }
+      if (b.on && lg.gid && !lg.gsec) return fail("Informe também o Client Secret do Google.");
+      site.login = lg; await kv.set(`site:${key}`, site);
+      return NextResponse.json({ ok: true });
+    }
     if (b.op === "origin") {
       const o = origin(b.origin);
       if (!o) return fail("Informe um domínio válido.");

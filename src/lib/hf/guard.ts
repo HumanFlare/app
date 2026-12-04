@@ -1,17 +1,10 @@
-const hits = new Map<string, number[]>();
-/** Limite simples em memória. Em produção serverless troque por Redis/Upstash. */
-export function rateLimit(id: string, max = 20, windowMs = 60_000): boolean {
-  const now = Date.now();
-  const arr = (hits.get(id) ?? []).filter((t) => now - t < windowMs);
-  arr.push(now); hits.set(id, arr);
-  return arr.length <= max;
+import { opaque } from "./crypto";
+import { kv } from "./store";
+
+/** Limite por janela, durável no banco. O IP vira hash antes de ser guardado. Falha aberta se o banco oscilar. */
+export async function rateLimit(id: string, max = 20, windowMs = 60_000): Promise<boolean> {
+  try { return (await kv.hit(opaque(`rl:${id}`), Math.floor(Date.now() / windowMs))) <= max; } catch { return true; }
 }
-const used = new Map<string, number>();
-/** Token de uso único (anti-replay). */
-export function consume(jti: string): boolean {
-  const now = Date.now();
-  for (const [k, e] of used) if (e < now) used.delete(k);
-  if (used.has(jti)) return false;
-  used.set(jti, now + 120_000); return true;
-}
+/** Token de uso único (anti-replay). Falha fechada: se o banco falhar, o token não vale. */
+export const consume = (jti: string): Promise<boolean> => kv.consume(jti).catch(() => false);
 export const ip = (req: Request) => req.headers.get("x-forwarded-for")?.split(",")[0].trim() ?? "local";

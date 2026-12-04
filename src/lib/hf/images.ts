@@ -2,8 +2,8 @@ import { randomInt, randomUUID } from "crypto";
 import { seal } from "./crypto";
 
 const CATS = [
-  { n: "ônibus", e: "🚌" }, { n: "bicicletas", e: "🚲" }, { n: "árvores", e: "🌳" },
-  { n: "carros", e: "🚗" }, { n: "semáforos", e: "🚦" }, { n: "casas", e: "🏠" },
+  { n: "ônibus", e: "bus" }, { n: "bicicletas", e: "bike" }, { n: "árvores", e: "tree" },
+  { n: "carros", e: "car" }, { n: "semáforos", e: "light" }, { n: "casas", e: "house" },
 ];
 
 /** A resposta correta fica só dentro do ticket criptografado; o cliente nunca a vê. */
