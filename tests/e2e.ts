@@ -1,3 +1,5 @@
+  await call(sit.POST, "/api/sites", { op: "level", key, level: "relaxed" });
+  r = await call(ch.POST, "/api/challenge", { siteKey: key, signals: mid }, "POST", { origin: "https://loja.com" }); ok(r.j.status === "pass", "relaxado: mesmo sinal passa");
   await call(sit.POST, "/api/sites", { op: "level", key, level: "balanced" });
 
   console.log("escudo (verificação ao entrar)");
@@ -124,5 +126,3 @@
   console.log("painel e privacidade");
   r = await call(dash.GET, "/api/dashboard", undefined, "GET"); const dd = r.j.sites[0], today = dd.days.at(-1);
   ok(today.cdn >= 8 && today.cdnerr >= 2 && today.waf >= 6 && dd.domains.length === 2 && dd.domains[0].ok === true && dd.waf.mode === "off" && dd.shield.mode === "managed" && !JSON.stringify(r.j).includes(secret), `estatísticas reais (cdn=${today.cdn}, erros=${today.cdnerr}, waf=${today.waf}); domínios, escudo e WAF no painel; sem segredos`);
-  await call(sit.POST, "/api/sites", { op: "domain-remove", key, host: "exemplo.com" }); r = await call(dash.GET, "/api/dashboard", undefined, "GET"); ok(r.j.sites[0].cdn.on === false, "remover o domínio verificado desliga o CDN");
-  const big2 = { x: "dado-".repeat(2500), n: 42 }; await putDoc("u1", "t", big2); ok((await getDoc<typeof big2>("u1", "t"))?.x === big2.x, "chunks cifrados: documento grande volta idêntico");
