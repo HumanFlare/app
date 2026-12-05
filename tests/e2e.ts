@@ -1,3 +1,99 @@
+export {};
+
+/* eslint-disable */
+// Teste ponta a ponta sem navegador: chama as rotas direto. `tsx tests/e2e.ts` (banco local) e `tsx tests/e2e.ts sb` (Supabase simulado).
+const SB = process.argv.includes("sb");
+const DB = new Map<string, string>(), used = new Set<string>(), hits = new Map<string, number>();
+process.env.PING_EMAIL = "ping@empresa.com"; process.env.PING_PASSWORD = "ping-senha-muito-forte"; process.env.VERCEL_API_TOKEN = "vt"; process.env.VERCEL_PROJECT_ID = "prj";
+if (SB) { process.env.SUPABASE_URL = "https://mock.supabase.co"; process.env.SUPABASE_SERVICE_ROLE_KEY = "svc"; }
+const originLog: any[] = [], purgeCalls: any[] = [];
+const big = () => new ReadableStream({ start(c) { const ch = new Uint8Array(1024 * 1024).fill(7); for (let i = 0; i < 6; i++) c.enqueue(ch); c.close(); } });
+(globalThis as any).fetch = async (url: any, init: any = {}) => {
+  const u = new URL(String(url)), j = (d: unknown, s = 200) => new Response(JSON.stringify(d), { status: s, headers: { "content-type": "application/json" } });
+  if (u.host === "mock.supabase.co") {
+    const p = u.pathname.replace("/rest/v1/", ""), body = init.body ? JSON.parse(init.body) : null;
+    if (init.headers?.apikey !== "svc") return j({}, 401);
+    if (p === "hf_kv" && init.method === "POST") { DB.set(body.k, body.v); return new Response(null, { status: 201 }); }
+    if (p === "hf_kv") { const f = u.searchParams.get("k")!, keys = f.startsWith("eq.") ? [f.slice(3)] : f.slice(4, -1).split(","); if (keys.length > 40) return j({}, 414); return j(keys.filter((k) => DB.has(k)).map((k) => ({ k, v: DB.get(k) }))); }
+    if (p === "rpc/hf_incr") { const n = (Number(DB.get(body.p_key)) || 0) + 1; DB.set(body.p_key, String(n)); return j(n); }
+    if (p === "rpc/hf_consume") { if (used.has(body.p_jti)) return j(false); used.add(body.p_jti); return j(true); }
+    if (p === "rpc/hf_hit") { const k = body.p_id + body.p_b, n = (hits.get(k) ?? 0) + 1; hits.set(k, n); return j(n); }
+    return j({}, 404);
+  }
+  if (u.host === "api.vercel.com") { purgeCalls.push({ url: u.toString(), body: JSON.parse(init.body), auth: init.headers.authorization }); return j({}); }
+  if (u.host.endsWith("exemplo.com")) {
+    originLog.push({ host: u.host, path: u.pathname + u.search, headers: init.headers ?? {} }); const p = decodeURIComponent(u.pathname);
+    if (p === "/base/img/logo.png") return new Response(new Uint8Array([1, 2, 3, 4]), { headers: { "content-type": "image/png", etag: '"abc"', "content-encoding": "gzip", "content-length": "999", "cache-control": "public, max-age=60" } });
+    if (p === "/base/private.json") return new Response("{}", { headers: { "content-type": "application/json", "cache-control": "private" } });
+    if (p === "/base/big.bin") return new Response(big(), { headers: { "content-type": "application/octet-stream" } });
+    if (p === "/base/redir") return new Response(null, { status: 302, headers: { location: "http://169.254.169.254/" } });
+    if (p === "/base/boom") return new Response("x", { status: 500 });
+    if (p === "/base/a b.txt") return new Response("espaço", { headers: { "content-type": "text/plain" } });
+    if (p === "/base/s.png") return new Response(new Uint8Array([9, 9]), { headers: { "content-type": "image/png" } });
+    return new Response("nope", { status: 404 });
+  }
+  return new Response("?", { status: 404 });
+};
+let TXT = false, SITEKEY = "";
+(globalThis as any).__hf_lookup = async (h: string) => [{ address: h.startsWith("interno.") ? "10.0.0.7" : "93.184.216.34" }];
+
+let fails = 0;
+const ok = (c: unknown, m: string) => { console.log(c ? "  ok  " : "  FALHOU", m); if (!c) fails++; };
+const O = "http://localhost:3000", UA = "Mozilla/5.0 (X11) Chrome/120";
+let sess = "", pingc = "";
+const human = { moves: Array.from({ length: 60 }, (_, i) => [100 + i * 7 + Math.sin(i) * 15, 200 + Math.cos(i / 3) * 40 + i, i * 20 + (i % 5) * 3]), clicks: 1, keys: 0, dwell: 3200, touch: false, webdriver: false, plugins: 3, langs: 2 };
+const robot = { moves: [], clicks: 0, keys: 0, dwell: 50, touch: false, webdriver: true, plugins: 0, langs: 0 };
+const meh = { moves: [[1, 1, 1], [2, 2, 2]], clicks: 0, keys: 0, dwell: 200, touch: false, webdriver: false, plugins: 2, langs: 1 };
+const mid = { ...human, dwell: 200 };
+
+(async () => {
+  const R = (m: string) => import(m);
+  const ch = await R("@/app/api/challenge/route"), img = await R("@/app/api/image/route"), acc = await R("@/app/api/account/route");
+  const sit = await R("@/app/api/sites/route"), dash = await R("@/app/api/dashboard/route"), hl = await R("@/app/api/health/route");
+  const png = await R("@/app/api/ping/route"), pil = await R("@/app/api/ping/login/route");
+  const sc = await R("@/app/api/shield/check/route"), si = await R("@/app/api/shield/image/route"), sx = await R("@/app/api/shield/exchange/route"), se = await R("@/app/api/shield/events/route");
+  const cdn = await R("@/app/cdn/[zone]/[...path]/route"), csign = await R("@/app/api/cdn/sign/route"), cpurge = await R("@/app/api/cdn/purge/route");
+  const winspect = await R("@/app/api/waf/inspect/route");
+  const { seal, open, hashPw, checkPw, sha256 } = await R("@/lib/hf/crypto");
+  // Importação dinâmica perde a assinatura genérica de open; este adaptador recupera a tipagem no teste.
+  const openAs = <T>(token: string): T | null => open(token) as T | null;
+  const { getDoc, putDoc } = await R("@/lib/hf/store"), { cleanPreset } = await R("@/lib/hf/preset");
+  const { domainToken } = await R("@/lib/hf/domains"), { signPath, pathTag, isPrivateIp } = await R("@/lib/hf/cdn-server"), { inspect, cleanWaf } = await R("@/lib/hf/waf");
+  (globalThis as any).__hf_txt = async (name: string) => (TXT ? [[domainToken(SITEKEY, name.replace("_humanflare.", ""))]] : []);
+
+  const call = async (h: any, path: string, body?: object, method = "POST", extra: Record<string, string> = {}, cookies = true) => {
+    const cookie = cookies ? [sess && "hf_session=" + sess, pingc && "hf_ping=" + pingc].filter(Boolean).join("; ") : "";
+    const res: Response = await h(new Request(O + path, { method, headers: { "content-type": "application/json", origin: O, cookie, "x-forwarded-for": "9.9." + Math.floor(Math.random() * 250) + "." + Math.floor(Math.random() * 250), ...extra }, body: body ? JSON.stringify(body) : undefined }));
+    const s = res.headers.get("set-cookie") ?? "", a = s.match(/hf_session=([\w-]+)/), b = s.match(/hf_ping=([\w-]+)/); if (a) sess = a[1]; if (b) pingc = b[1];
+    const ct = res.headers.get("content-type") ?? "";
+    return { s: res.status, j: (ct.includes("json") ? await res.json().catch(() => ({})) : {}) as any, h: res.headers };
+  };
+
+  console.log(SB ? "=== MODO SUPABASE (REST simulado) ===" : "=== MODO LOCAL ===");
+  console.log("cripto e utilidades");
+  ok(openAs<{ a: number }>(seal({ a: 1 }, 60))?.a === 1 && open(seal({ a: 1 }, -1)) === null, "seal/open e expiração");
+  const hh = await hashPw("senha-forte-123"); ok(await checkPw("senha-forte-123", hh) && !(await checkPw("x", hh)), "scrypt");
+  ok(cleanPreset({ accent: "javascript:x", radius: 999, mode: "auto" } as never).radius === 24, "preset saneado");
+  ok(["127.0.0.1", "10.1.2.3", "169.254.169.254", "192.168.0.1", "172.20.1.1", "::1", "fd00::1", "::ffff:7f00:1", "0.0.0.0", "100.64.0.1"].every(isPrivateIp) && !isPrivateIp("93.184.216.34"), "isPrivateIp bloqueia redes internas e metadados de nuvem");
+  let r = await call(hl.GET, "/api/health", undefined, "GET"); ok(r.j.secret && r.j.database === (SB ? "supabase" : "local") && r.j.assets.includes("cdn.files.joaoricardo.space/humanflare/assets"), "health");
+
+  console.log("verificação, conta e ping (regressão)");
+  r = await call(ch.POST, "/api/challenge", { siteKey: "pk_internal", signals: human }); ok(r.j.status === "pass", "humano passa"); const tok0 = r.j.token;
+  r = await call(ch.POST, "/api/challenge", { siteKey: "pk_internal", signals: robot }); ok(r.j.status === "block", "robô bloqueado");
+  r = await call(ch.POST, "/api/challenge", { siteKey: "pk_internal", signals: meh }); const tk = r.j.challenge; ok(r.j.status === "image" && tk.tiles.length === 9, "suspeito recebe imagens");
+  r = await call(img.POST, "/api/image", { ticket: tk.ticket, picks: openAs<{ correct: number[] }>(tk.ticket)!.correct }); ok(r.j.ok && r.j.token, "imagem certa gera token");
+  r = await call(acc.POST, "/api/account", { op: "signup", email: "a@empresa.com", password: "senha-forte-123", hf: tok0 }); ok(r.j.ok, "cadastro");
+  r = await call(acc.POST, "/api/account", { op: "signup", email: "b@empresa.com", password: "senha-forte-123", hf: tok0 }); ok(r.s === 403, "token humano reutilizado é negado");
+  const mine = sess; sess = "";
+  r = await call(pil.POST, "/api/ping/login", { email: "ping@empresa.com", password: "errada" }); ok(r.s === 401, "ping: senha errada = 401");
+  r = await call(pil.POST, "/api/ping/login", { email: "ping@empresa.com", password: "ping-senha-muito-forte" }); ok(r.j.ok, "ping: login");
+  r = await call(png.GET, "/api/ping", undefined, "GET"); ok(r.j.ok && r.j.count === 1, "ping grava e lê no banco");
+  r = await call(dash.GET, "/api/dashboard", undefined, "GET"); ok(r.s === 401, "cookie de ping não abre o dashboard");
+  pingc = ""; sess = mine;
+
+  console.log("sites e sensibilidade");
+  r = await call(sit.POST, "/api/sites", { op: "create", name: "Loja", origin: "https://loja.com" }); ok(r.j.ok, "site criado"); const { key, secret } = r.j; SITEKEY = key;
+  r = await call(ch.POST, "/api/challenge", { siteKey: key, signals: mid }, "POST", { origin: "https://loja.com" }); ok(r.j.status === "image", "equilibrado: sinal médio pede imagens");
   await call(sit.POST, "/api/sites", { op: "level", key, level: "relaxed" });
   r = await call(ch.POST, "/api/challenge", { siteKey: key, signals: mid }, "POST", { origin: "https://loja.com" }); ok(r.j.status === "pass", "relaxado: mesmo sinal passa");
   await call(sit.POST, "/api/sites", { op: "level", key, level: "balanced" });
@@ -126,3 +222,11 @@
   console.log("painel e privacidade");
   r = await call(dash.GET, "/api/dashboard", undefined, "GET"); const dd = r.j.sites[0], today = dd.days.at(-1);
   ok(today.cdn >= 8 && today.cdnerr >= 2 && today.waf >= 6 && dd.domains.length === 2 && dd.domains[0].ok === true && dd.waf.mode === "off" && dd.shield.mode === "managed" && !JSON.stringify(r.j).includes(secret), `estatísticas reais (cdn=${today.cdn}, erros=${today.cdnerr}, waf=${today.waf}); domínios, escudo e WAF no painel; sem segredos`);
+  await call(sit.POST, "/api/sites", { op: "domain-remove", key, host: "exemplo.com" }); r = await call(dash.GET, "/api/dashboard", undefined, "GET"); ok(r.j.sites[0].cdn.on === false, "remover o domínio verificado desliga o CDN");
+  const big2 = { x: "dado-".repeat(2500), n: 42 }; await putDoc("u1", "t", big2); ok((await getDoc<typeof big2>("u1", "t"))?.x === big2.x, "chunks cifrados: documento grande volta idêntico");
+  const fs = await import("fs"), path = await import("path");
+  const dump = SB ? [...DB.entries()].map(([k, v]) => k + v).join("") : fs.readFileSync(path.join(process.cwd(), ".data/kv.json"), "utf8");
+  ok(!/a@empresa|senha-forte|loja\.com|exemplo\.com|pk_|Loja|assets\./.test(dump) && [...(SB ? DB.keys() : Object.keys(JSON.parse(dump)))].every((k) => /^[0-9a-f]{64}$/.test(k)), "banco: nada em texto puro e todas as chaves são hashes");
+  r = await call(dash.GET, "/api/dashboard", undefined, "GET", { cookie: "" }, false); ok(r.s === 401, "dashboard sem sessão = 401");
+  console.log(fails ? `\n${fails} FALHA(S)` : "\nTUDO OK"); process.exit(fails ? 1 : 0);
+})();
