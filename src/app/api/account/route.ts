@@ -5,7 +5,6 @@ import { ip, rateLimit } from "@/lib/hf/guard";
 
 const fail = (error: string, status = 400) => NextResponse.json({ ok: false, error }, { status });
 
-/** Informa ao front se o botão do Google deve aparecer (só com API key configurada). */
 export async function GET() {
   return NextResponse.json({ google: !!(process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET) });
 }

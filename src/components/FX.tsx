@@ -1,7 +1,6 @@
 "use client";
 import { useEffect, useRef } from "react";
 
-/** Luz que segue o mouse + barra de progresso de rolagem. */
 export default function FX() {
   const bar = useRef<HTMLDivElement>(null);
   useEffect(() => {

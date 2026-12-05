@@ -1,6 +1,5 @@
 import type { Signals } from "./types";
 
-/** Carregado em chunk separado (import dinâmico). Só mede comportamento, não decide nada. */
 export function start() {
   const moves: Signals["moves"] = [];
   let clicks = 0, keys = 0, touch = false;

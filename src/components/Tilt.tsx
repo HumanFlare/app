@@ -1,7 +1,6 @@
 "use client";
 import { useRef, type MouseEvent, type ReactNode } from "react";
 
-/** Cartão que inclina e acende conforme o mouse. */
 export default function Tilt({ children, className = "" }: { children: ReactNode; className?: string }) {
   const ref = useRef<HTMLDivElement>(null);
   const move = (e: MouseEvent) => {

@@ -6,7 +6,6 @@ import { asset } from "@/lib/assets";
 type R = { ok: boolean; at: number; previous: number | null; count: number; ms: number; db: string };
 const fmt = (t: number | null) => (t ? new Date(t).toLocaleString("pt-BR") : "—");
 
-/** Única página que a conta de ping enxerga. */
 export default function Ping() {
   const [auth, setAuth] = useState<"load" | "no" | "yes">("load"), [r, setR] = useState<R | null>(null);
   const [email, setEmail] = useState(""), [pw, setPw] = useState(""), [err, setErr] = useState(""), [busy, setBusy] = useState(false);

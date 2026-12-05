@@ -1,7 +1,6 @@
 "use client";
 import { useEffect, useRef } from "react";
 
-/** Rede de partículas que reage ao mouse. Pausa quando a aba fica oculta e respeita "reduzir movimento". */
 export default function ParticleField() {
   const ref = useRef<HTMLCanvasElement>(null);
   useEffect(() => {

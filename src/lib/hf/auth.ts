@@ -28,7 +28,6 @@ export const getPing = (req: Request): { uid: string } | null => {
   const v = cookieOf(req, "hf_ping"), s = v ? open<{ uid: string; ping?: boolean }>(v) : null;
   return s?.ping ? { uid: s.uid } : null;
 };
-/** Exige um token humano válido (do Humanflare) e de uso único, emitido para o site esperado. */
 export async function humanOk(tok: unknown, site: string = INTERNAL): Promise<boolean> {
   const t = typeof tok === "string" ? open<PassToken>(tok) : null;
   return !!t && t.kind === "pass" && t.site === site && (await consume(t.jti));

@@ -6,6 +6,9 @@ Verificação de humanos por comportamento (mouse, tempo, toque), com desafio de
     npm install
     npm run dev          # em desenvolvimento nada é obrigatório: dados em .data/ (ignorado pelo git)
 
+## Testes
+    npm test    # tests/e2e.ts: rotas chamadas direto, em modo local e com o Supabase simulado (+100 verificações)
+
 ## Colocar no ar (ex.: Vercel)
 1. **Supabase**: crie um projeto, rode `supabase/schema.sql` no SQL Editor e copie `SUPABASE_URL` e a chave **service_role**.
 2. **Variáveis de ambiente** (veja `.env.example`): `HUMANFLARE_SECRET` (`openssl rand -base64 64`), `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `PING_EMAIL`, `PING_PASSWORD`, `GITHUB_DATA_REPO/TOKEN` (repositório **privado**).
@@ -14,6 +17,9 @@ Verificação de humanos por comportamento (mouse, tempo, toque), com desafio de
 5. Abra `/api/health`: ele mostra o que ainda falta configurar (sem revelar valores).
 
 Se `/api/challenge` devolver 503, falta `HUMANFLARE_SECRET` no servidor.
+
+## Módulos
+Verificação humana, escudo ao entrar no site, login hospedado, domínios verificados por TXT, CDN (regras de cache, URLs assinadas, limpeza), WAF de base, ping diário. Limites e pendências: veja o documento de planejamento.
 
 ## O que o Humanflare faz
 - **Widget** (`/humanflare.js` ou `<Humanflare />`): lê o comportamento e o servidor decide: passa, pede imagens ou bloqueia. Sensibilidade por site: relaxado, equilibrado ou estrito.

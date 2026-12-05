@@ -51,6 +51,132 @@ bool humanflare_verify(const std::string& token) {
   curl_slist_free_all(h); curl_easy_cleanup(c);
   return ok;
 }`,
+  WAF: `// No seu backend ou middleware: pergunte ao Humanflare antes de processar a requisição (Node 18+)
+const r = await fetch("${base}/api/waf/inspect", {
+  method: "POST",
+  headers: { "content-type": "application/json" },
+  body: JSON.stringify({
+    siteKey: "${key}",
+    secret: process.env.HUMANFLARE_SECRET_KEY,
+    path: req.path,
+    query: req.url.split("?")[1] ?? "",
+    body: JSON.stringify(req.body ?? {}).slice(0, 8000),
+    ua: req.get("user-agent"),
+    ip: req.ip,
+  }),
+});
+const { action, rules } = await r.json(); // rules: ids das regras que casaram
+if (action === "block") return res.status(403).send("Bloqueado");`,
+  "CDN assinada": `// No seu backend: gere uma URL privada com prazo (Node 18+). A chave secreta fica só no servidor.
+const r = await fetch("${base}/api/cdn/sign", {
+  method: "POST",
+  headers: { "content-type": "application/json" },
+  body: JSON.stringify({ siteKey: "${key}", secret: process.env.HUMANFLARE_SECRET_KEY, path: "/privado/relatorio.pdf", ttl: 600 }),
+});
+const { url } = await r.json(); // vale por 600 s; o cache da borda nunca dura mais que isso
+
+// Arquivos públicos (sem assinatura) ficam em:
+// ${base}/cdn/${key}/caminho/do/arquivo.png`,
+  "Escudo Next.js": `// middleware.ts: verificação automática ao entrar no site (modo "Sob ataque" do Humanflare).
+// Quem não tem a credencial vai para a página de verificação e volta com ?hf_code=...
+import { NextRequest, NextResponse } from "next/server";
+const BASE = "${base}", KEY = "${key}", SECRET = process.env.HUMANFLARE_SECRET_KEY!;
+const b64 = (s: string) => Uint8Array.from(atob(s.replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0));
+const enc = new TextEncoder();
+async function valida(jwt: string | undefined, ua: string) {
+  const [h, p, s] = (jwt ?? "").split(".");
+  if (!s) return false;
+  const k = await crypto.subtle.importKey("raw", enc.encode(SECRET), { name: "HMAC", hash: "SHA-256" }, false, ["verify"]);
+  if (!(await crypto.subtle.verify("HMAC", k, b64(s), enc.encode(h + "." + p)))) return false;
+  const c = JSON.parse(new TextDecoder().decode(b64(p)));
+  const bind = [...new Uint8Array(await crypto.subtle.digest("SHA-256", enc.encode(ua)))].map((x) => x.toString(16).padStart(2, "0")).join("").slice(0, 16);
+  return c.sub === KEY && c.exp > Date.now() / 1000 && c.b === bind; // c.r = nota de risco (0 humano, 1 robô)
+}
+export async function middleware(req: NextRequest) {
+  const ua = req.headers.get("user-agent") ?? "";
+  if (await valida(req.cookies.get("hf_clearance")?.value, ua)) return NextResponse.next();
+  const code = req.nextUrl.searchParams.get("hf_code");
+  if (code) {
+    const r = await fetch(BASE + "/api/shield/exchange", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ siteKey: KEY, secret: SECRET, code }) }).then((x) => x.json()).catch(() => null);
+    if (r?.ok) {
+      const url = req.nextUrl.clone(); url.searchParams.delete("hf_code");
+      const res = NextResponse.redirect(url);
+      res.cookies.set("hf_clearance", r.clearance, { httpOnly: true, secure: true, sameSite: "lax", maxAge: r.ttl, path: "/" });
+      return res;
+    }
+  }
+  return NextResponse.redirect(BASE + "/shield/" + KEY + "?ret=" + encodeURIComponent(req.nextUrl.toString()));
+}
+export const config = { matcher: ["/((?!_next/|favicon.ico|robots.txt).*)"] };`,
+  "Escudo Express": `// humanflareShield.js: use com app.use(require("./humanflareShield"))  (Node 18+)
+const crypto = require("crypto");
+const BASE = "${base}", KEY = "${key}", SECRET = process.env.HUMANFLARE_SECRET_KEY;
+const sha = (s) => crypto.createHash("sha256").update(s).digest("hex").slice(0, 16);
+function valida(jwt, ua) {
+  const [h, p, s] = String(jwt || "").split(".");
+  if (!s) return false;
+  const esperado = crypto.createHmac("sha256", SECRET).update(h + "." + p).digest("base64url");
+  if (esperado.length !== s.length || !crypto.timingSafeEqual(Buffer.from(esperado), Buffer.from(s))) return false;
+  const c = JSON.parse(Buffer.from(p, "base64url").toString());
+  return c.sub === KEY && c.exp > Date.now() / 1000 && c.b === sha(ua);
+}
+module.exports = async function humanflareShield(req, res, next) {
+  const ua = req.get("user-agent") || "";
+  const m = (req.headers.cookie || "").match(/(?:^|; )hf_clearance=([^;]+)/);
+  if (m && valida(m[1], ua)) return next();
+  const url = new URL(req.protocol + "://" + req.get("host") + req.originalUrl);
+  const code = url.searchParams.get("hf_code");
+  if (code) {
+    const r = await fetch(BASE + "/api/shield/exchange", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ siteKey: KEY, secret: SECRET, code }) }).then((x) => x.json()).catch(() => null);
+    if (r && r.ok) {
+      url.searchParams.delete("hf_code");
+      res.cookie("hf_clearance", r.clearance, { httpOnly: true, secure: true, sameSite: "lax", maxAge: r.ttl * 1000 });
+      return res.redirect(url.toString());
+    }
+  }
+  res.redirect(BASE + "/shield/" + KEY + "?ret=" + encodeURIComponent(url.toString()));
+};`,
+  "Escudo C++": String.raw`// Valida o cookie hf_clearance (JWT HS256) no seu servidor C++. Compile com: g++ app.cpp -lcrypto
+// Se for inválido ou ausente, redirecione para ${base}/shield/${key}?ret=<url-atual>
+#include <openssl/crypto.h>
+#include <openssl/hmac.h>
+#include <cstdlib>
+#include <ctime>
+#include <string>
+
+static std::string b64url(const unsigned char* d, size_t n) {
+  static const char* t = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
+  std::string o;
+  for (size_t i = 0; i < n; i += 3) {
+    unsigned v = d[i] << 16 | (i + 1 < n ? d[i + 1] << 8 : 0) | (i + 2 < n ? d[i + 2] : 0);
+    o += t[v >> 18 & 63]; o += t[v >> 12 & 63];
+    if (i + 1 < n) o += t[v >> 6 & 63];
+    if (i + 2 < n) o += t[v & 63];
+  }
+  return o;
+}
+static std::string unb64url(const std::string& s) {
+  std::string o; int v = 0, bits = -8;
+  for (char c : s) {
+    int x = (c >= 'A' && c <= 'Z') ? c - 'A' : (c >= 'a' && c <= 'z') ? c - 'a' + 26 : (c >= '0' && c <= '9') ? c - '0' + 52 : c == '-' ? 62 : c == '_' ? 63 : -1;
+    if (x < 0) continue;
+    v = (v << 6) | x; bits += 6;
+    if (bits >= 0) { o += char((v >> bits) & 255); bits -= 8; }
+  }
+  return o;
+}
+bool humanflare_clearance_valid(const std::string& jwt, const std::string& secret) {
+  size_t a = jwt.find('.'), b = jwt.find('.', a + 1);
+  if (a == std::string::npos || b == std::string::npos) return false;
+  unsigned char mac[32]; unsigned len = 0;
+  std::string signed_part = jwt.substr(0, b);
+  HMAC(EVP_sha256(), secret.data(), (int)secret.size(), (const unsigned char*)signed_part.data(), signed_part.size(), mac, &len);
+  std::string expected = b64url(mac, len), got = jwt.substr(b + 1);
+  if (expected.size() != got.size() || CRYPTO_memcmp(expected.data(), got.data(), got.size()) != 0) return false;
+  std::string payload = unb64url(jwt.substr(a + 1, b - a - 1));
+  size_t k = payload.find(""exp":");
+  return k != std::string::npos && std::atol(payload.c_str() + k + 6) > std::time(nullptr);
+}`,
   "Login hospedado": `// O Humanflare faz o login para você (e-mail e senha, e Google se você configurar).
 // 1. Envie a pessoa para a página hospedada:
 ${base}/login/${key}

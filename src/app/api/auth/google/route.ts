@@ -3,7 +3,6 @@ import { randomBytes } from "crypto";
 import { humanOk } from "@/lib/hf/auth";
 import { isProd } from "@/lib/hf/env";
 
-/** O login com Google só existe quando as chaves estão no .env e a pessoa passou pelo Humanflare. */
 export async function GET(req: Request) {
   if (!process.env.GOOGLE_CLIENT_ID || !process.env.GOOGLE_CLIENT_SECRET) return NextResponse.json({ error: "Google não configurado" }, { status: 404 });
   if (!(await humanOk(new URL(req.url).searchParams.get("hf")))) return NextResponse.json({ error: "verificação necessária" }, { status: 403 });

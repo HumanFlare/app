@@ -39,6 +39,9 @@ export default function Humanflare({ siteKey, onToken, preset = DEFAULT_PRESET }
     else finish(null, NOTES[r.error as string] ?? "");
   }
 
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(() => { if (preset.mode !== "auto") return; const t = setTimeout(run, 1600); return () => clearTimeout(t); }, [preset.mode]);
+
   const style = { "--or": preset.accent, "--r": `${preset.radius}px` } as CSSProperties;
   return (
     <div className={`hf hf-${st}${preset.theme === "light" ? " hf-light" : ""}`} style={style}>

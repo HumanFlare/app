@@ -1,7 +1,6 @@
 import { createCipheriv, createDecipheriv, createHash, createHmac, randomBytes, scrypt, timingSafeEqual } from "crypto";
 import { secret } from "./env";
 
-/** Deriva subchaves independentes do segredo mestre (.env). */
 export const derive = (label: string): Buffer => createHmac("sha256", secret()).update(label).digest();
 
 export const sha256 = (v: string): string => createHash("sha256").update(v).digest("hex");
@@ -13,7 +12,6 @@ export const safeEq = (a: string, b: string): boolean => {
   return x.length === y.length && timingSafeEqual(x, y);
 };
 
-/** AES-256-GCM: criptografa e autentica. Ninguém lê nem altera sem a chave. */
 export function seal(data: object, ttlSec: number): string {
   const iv = randomBytes(12);
   const c = createCipheriv("aes-256-gcm", derive("aes-key"), iv);
@@ -39,7 +37,6 @@ const sc = (pw: string, salt: Buffer) =>
     scrypt(createHmac("sha256", derive("pw-pepper")).update(pw).digest(), salt, 64,
       { N: 32768, r: 8, p: 1, maxmem: 96 * 1024 * 1024 }, (e, k) => (e ? rej(e) : res(k))));
 
-/** scrypt (memória-intensivo) + sal por usuário + pimenta do .env. */
 export async function hashPw(pw: string): Promise<string> {
   const salt = randomBytes(16);
   return `s1$${salt.toString("base64url")}$${(await sc(pw, salt)).toString("base64url")}`;

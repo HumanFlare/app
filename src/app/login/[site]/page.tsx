@@ -7,7 +7,6 @@ import { DEFAULT_PRESET, type Preset } from "@/lib/hf/preset";
 
 type Cfg = Preset & { name?: string; loginOn?: boolean; google?: boolean };
 
-/** Página de login hospedada pelo Humanflare, com a aparência escolhida no painel. */
 export default function HostedLogin() {
   const site = useParams<{ site: string }>().site;
   const [cfg, setCfg] = useState<Cfg | null>(null), [mode, setMode] = useState<"login" | "signup">("login");

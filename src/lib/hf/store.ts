@@ -16,8 +16,17 @@ async function rest(p: string, init: RequestInit = {}): Promise<unknown> {
   return r.status === 204 ? null : r.json().catch(() => null);
 }
 const kvFile = path.join(dir, "kv.json");
-const load = async (): Promise<Record<string, string>> => { try { return JSON.parse(await fs.readFile(kvFile, "utf8")); } catch { return {}; } };
-const save = async (d: Record<string, string>) => { await fs.mkdir(dir, { recursive: true }); await fs.writeFile(kvFile, JSON.stringify(d)); };
+const load = async (): Promise<Record<string, string>> => {
+  try { return JSON.parse(await fs.readFile(kvFile, "utf8")); }
+  catch (e) { if ((e as NodeJS.ErrnoException)?.code === "ENOENT") return {}; throw e; } // nunca trata arquivo corrompido como vazio (apagaria tudo)
+};
+const save = async (d: Record<string, string>) => { await fs.mkdir(dir, { recursive: true }); const t = `${kvFile}.tmp`; await fs.writeFile(t, JSON.stringify(d)); await fs.rename(t, kvFile); };
+let chain: Promise<unknown> = Promise.resolve();
+/** Fila: leituras e escritas do arquivo local nunca se sobrepõem (evita perda de dados em requisições simultâneas). */
+function local<T>(f: (d: Record<string, string>) => T, write = false): Promise<T> {
+  const run = async () => { const d = await load(), out = f(d); if (write) await save(d); return out; };
+  const r = chain.then(run, run); chain = r.catch(() => undefined); return r;
+}
 const mem = { used: new Map<string, number>(), hits: new Map<string, number>() };
 
 /**
@@ -28,18 +37,18 @@ const mem = { used: new Map<string, number>(), hits: new Map<string, number>() }
 export const kv = {
   async get<T>(k: string): Promise<T | null> {
     need(); const o = opaque(k);
-    const raw = dbMode === "supabase" ? ((await rest(`hf_kv?k=eq.${o}&select=v`)) as { v: string }[] | null)?.[0]?.v : (await load())[o];
+    const raw = dbMode === "supabase" ? ((await rest(`hf_kv?k=eq.${o}&select=v`)) as { v: string }[] | null)?.[0]?.v : await local((d) => d[o]);
     return raw ? (open<{ v: T }>(raw)?.v ?? null) : null;
   },
   async set(k: string, v: unknown): Promise<void> {
     need(); const o = opaque(k), val = vault({ v });
     if (dbMode === "supabase") await rest("hf_kv", { method: "POST", headers: { Prefer: "resolution=merge-duplicates,return=minimal" }, body: JSON.stringify({ k: o, v: val }) });
-    else { const d = await load(); d[o] = val; await save(d); }
+    else await local((d) => { d[o] = val; }, true);
   },
   async incr(k: string): Promise<void> {
     need(); const o = opaque(k);
     if (dbMode === "supabase") await rest("rpc/hf_incr", { method: "POST", body: JSON.stringify({ p_key: o }) });
-    else { const d = await load(); d[o] = String((Number(d[o]) || 0) + 1); await save(d); }
+    else await local((d) => { d[o] = String((Number(d[o]) || 0) + 1); }, true);
   },
   async mget(keys: string[]): Promise<(number | null)[]> {
     need(); const os = keys.map(opaque), out = new Map<string, number>();
@@ -48,7 +57,7 @@ export const kv = {
         const rows = (await rest(`hf_kv?k=in.(${os.slice(i, i + 40).join(",")})&select=k,v`)) as { k: string; v: string }[] | null;
         for (const r of rows ?? []) out.set(r.k, Number(r.v) || 0);
       }
-    } else { const d = await load(); for (const o of os) if (d[o] != null) out.set(o, Number(d[o]) || 0); }
+    } else { const vals = await local((d) => os.map((o) => d[o])); os.forEach((o, i) => { if (vals[i] != null) out.set(o, Number(vals[i]) || 0); }); }
     return os.map((o) => out.get(o) ?? null);
   },
   /** Uso único durável (anti-replay), mesmo com várias instâncias serverless. */
@@ -58,7 +67,6 @@ export const kv = {
     const now = Date.now(); for (const [k, e] of mem.used) if (e < now) mem.used.delete(k);
     if (mem.used.has(o)) return false; mem.used.set(o, now + 120_000); return true;
   },
-  /** Contador de janela para limite de requisições (a chave já chega como hash). */
   async hit(id: string, bucket: number): Promise<number> {
     need();
     if (dbMode === "supabase") return Number(await rest("rpc/hf_hit", { method: "POST", body: JSON.stringify({ p_id: id, p_b: bucket }) })) || 1;
@@ -90,7 +98,6 @@ async function get(p: string): Promise<string | null> {
 const CHUNK = 3000;
 const base = (uid: string, name: string) => `d/${hmacId(`${uid}:${name}`).slice(0, 32)}`;
 
-/** Criptografa o documento e grava em vários arquivos .chunk (nomes opacos) no repositório. */
 export async function putDoc(uid: string, name: string, data: object): Promise<void> {
   const parts = vault(data).match(new RegExp(`.{1,${CHUNK}}`, "g")) ?? [], b = base(uid, name);
   for (let i = 0; i < parts.length; i++) await put(`${b}/${i}.chunk`, parts[i]);
