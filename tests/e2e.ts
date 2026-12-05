@@ -54,10 +54,11 @@ const mid = { ...human, dwell: 200 };
   const sc = await R("@/app/api/shield/check/route"), si = await R("@/app/api/shield/image/route"), sx = await R("@/app/api/shield/exchange/route"), se = await R("@/app/api/shield/events/route");
   const cdn = await R("@/app/cdn/[zone]/[...path]/route"), csign = await R("@/app/api/cdn/sign/route"), cpurge = await R("@/app/api/cdn/purge/route");
   const winspect = await R("@/app/api/waf/inspect/route");
-  const { seal, open, hashPw, checkPw, sha256 } = await R("@/lib/hf/crypto");
-  // Importação dinâmica perde a assinatura genérica de open; este adaptador recupera a tipagem no teste.
-  const openAs = <T>(token: string): T | null => open(token) as T | null;
-  const { getDoc, putDoc } = await R("@/lib/hf/store"), { cleanPreset } = await R("@/lib/hf/preset");
+  // Imports com caminho literal preservam os tipos genéricos do TypeScript.
+  const { seal, open, hashPw, checkPw, sha256 } = await import("../src/lib/hf/crypto");
+  const openAs = <T>(token: string): T | null => open<T>(token);
+  const { getDoc, putDoc } = await import("../src/lib/hf/store");
+  const { cleanPreset } = await R("@/lib/hf/preset");
   const { domainToken } = await R("@/lib/hf/domains"), { signPath, pathTag, isPrivateIp } = await R("@/lib/hf/cdn-server"), { inspect, cleanWaf } = await R("@/lib/hf/waf");
   (globalThis as any).__hf_txt = async (name: string) => (TXT ? [[domainToken(SITEKEY, name.replace("_humanflare.", ""))]] : []);
 
